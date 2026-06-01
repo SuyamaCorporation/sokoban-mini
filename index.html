@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>倉庫番ミニ — アプリ工場 #191</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif; }
+  .grid-cell {
+    aspect-ratio: 1/1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(1.4rem, 5vw, 2.6rem);
+    border-radius: 4px;
+    user-select: none;
+    transition: transform 0.08s;
+  }
+  .cell-floor { background: #fef3c7; }
+  .cell-wall  { background: #475569; color: #1e293b; }
+  .cell-goal  { background: #fde68a; box-shadow: inset 0 0 0 3px #f59e0b; }
+  .cell-box-on-goal { background: #86efac; box-shadow: inset 0 0 0 3px #22c55e; }
+  .cell-player:hover { transform: scale(1.05); }
+  .stage-grid { display: grid; gap: 3px; background: #cbd5e1; padding: 6px; border-radius: 8px; }
+  button:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+  @keyframes pop { 0% { transform: scale(0.7); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+  .pop { animation: pop 0.3s ease-out; }
+</style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-amber-200 via-orange-200 to-rose-200 text-slate-800">
+
+<header class="text-center py-8 px-4">
+  <h1 class="text-4xl md:text-5xl font-bold mb-3 drop-shadow-lg">📦 倉庫番ミニ</h1>
+  <p class="text-orange-800 text-lg">矢印キー / WASD で押して、全ての箱をゴールへ</p>
+  <div class="mt-2 inline-block text-xs bg-white/40 px-3 py-1 rounded-full">アプリ工場 #191</div>
+</header>
+
+<main class="max-w-2xl mx-auto px-4 py-6">
+
+  <section class="bg-white rounded-2xl shadow-xl p-5 mb-5">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div class="flex gap-2 items-center">
+        <span class="text-sm text-slate-500">ステージ</span>
+        <div id="stageBtns" class="flex gap-1"></div>
+      </div>
+      <div class="flex gap-3 text-center">
+        <div class="bg-amber-100 text-amber-800 rounded-lg px-3 py-1">
+          <div class="text-xs">手数</div>
+          <div id="moves" class="text-xl font-bold">0</div>
+        </div>
+        <div class="bg-emerald-100 text-emerald-800 rounded-lg px-3 py-1">
+          <div class="text-xs">ベスト</div>
+          <div id="best" class="text-xl font-bold">--</div>
+        </div>
+      </div>
+    </div>
+    <div class="flex justify-center">
+      <div id="board" class="stage-grid" role="grid" aria-label="倉庫番ゲーム盤"></div>
+    </div>
+    <div id="status" class="text-center text-lg font-bold mt-4 min-h-[1.75rem]" aria-live="polite"></div>
+    <div class="flex flex-wrap justify-center gap-2 mt-4">
+      <button id="undoBtn" class="bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-4 py-2 rounded-lg" aria-label="一手戻す">↶ 戻す</button>
+      <button id="resetBtn" class="bg-orange-500 hover:bg-orange-600 text-white font-bold px-4 py-2 rounded-lg" aria-label="ステージリセット">🔄 リセット</button>
+      <button id="clearBestBtn" class="bg-rose-200 hover:bg-rose-300 text-rose-800 font-bold px-3 py-2 rounded-lg" aria-label="ベスト記録消去">ベスト消去</button>
+    </div>
+  </section>
+
+  <section class="bg-white/80 rounded-2xl shadow p-5 mb-5">
+    <h2 class="font-bold mb-2">📱 タッチ操作</h2>
+    <div class="grid grid-cols-3 gap-2 max-w-[200px] mx-auto" id="dpad">
+      <div></div>
+      <button data-dir="up"    class="bg-amber-300 hover:bg-amber-400 text-2xl font-bold py-3 rounded-lg" aria-label="上に移動">⬆️</button>
+      <div></div>
+      <button data-dir="left"  class="bg-amber-300 hover:bg-amber-400 text-2xl font-bold py-3 rounded-lg" aria-label="左に移動">⬅️</button>
+      <button data-dir="down"  class="bg-amber-300 hover:bg-amber-400 text-2xl font-bold py-3 rounded-lg" aria-label="下に移動">⬇️</button>
+      <button data-dir="right" class="bg-amber-300 hover:bg-amber-400 text-2xl font-bold py-3 rounded-lg" aria-label="右に移動">➡️</button>
+    </div>
+  </section>
+
+  <section class="bg-white/80 rounded-2xl shadow p-5 text-sm text-slate-700">
+    <h2 class="font-bold mb-2">📖 ルール</h2>
+    <ul class="list-disc list-inside space-y-1">
+      <li>🧑 プレイヤーは矢印キーまたは WASD で 1 マスずつ移動</li>
+      <li>📦 箱は押せるが、引けない（押す方向の先が空きマスか目標印のみ可）</li>
+      <li>🎯 すべての箱をゴール（黄枠）に乗せたらクリア</li>
+      <li>少ない手数を目指す（ステージごとにベスト記録）</li>
+    </ul>
+  </section>
+
+</main>
+
+<footer class="text-center text-orange-900/70 text-sm py-8">アプリ工場 #191 · MIT License</footer>
+
+<script>
+(() => {
+  const STORAGE_KEY = 'app-factory-sokoban-mini-v1';
+  // Symbols: # wall, . floor, * goal, @ player, $ box, + player on goal, B box on goal
+  const STAGES = [
+    [
+      "########",
+      "#......#",
+      "#.@.$..#",
+      "#....*.#",
+      "#......#",
+      "#......#",
+      "#......#",
+      "########"
+    ],
+    [
+      "########",
+      "#..*...#",
+      "#......#",
+      "#.$.$..#",
+      "#......#",
+      "#..@...#",
+      "#.....*#",
+      "########"
+    ],
+    [
+      "########",
+      "#@.....#",
+      "#.####.#",
+      "#.$..$.#",
+      "#.####.#",
+      "#.*..*.#",
+      "#......#",
+      "########"
+    ]
+  ];
+
+  const W = 8, H = 8;
+  let stageIdx = 0, grid, playerPos, history, moves, solved;
+  let saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+  saved.bests = saved.bests || {};
+  saved.stageIdx = saved.stageIdx || 0;
+
+  const boardEl = document.getElementById('board');
+  const movesEl = document.getElementById('moves');
+  const bestEl = document.getElementById('best');
+  const statusEl = document.getElementById('status');
+  const stageBtnsEl = document.getElementById('stageBtns');
+
+  function loadStage(i) {
+    stageIdx = i;
+    saved.stageIdx = i;
+    const raw = STAGES[i];
+    grid = [];
+    for (let y = 0; y < H; y++) {
+      grid.push([]);
+      for (let x = 0; x < W; x++) {
+        const ch = raw[y][x];
+        let cell = { wall: false, goal: false, box: false };
+        if (ch === '#') cell.wall = true;
+        else if (ch === '*') cell.goal = true;
+        else if (ch === '$') cell.box = true;
+        else if (ch === 'B') { cell.box = true; cell.goal = true; }
+        else if (ch === '@') playerPos = { x, y };
+        else if (ch === '+') { playerPos = { x, y }; cell.goal = true; }
+        grid[y].push(cell);
+      }
+    }
+    history = [];
+    moves = 0;
+    solved = false;
+    saveState();
+    render();
+    updateStageBtns();
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+  }
+
+  function getBest() {
+    return saved.bests[stageIdx];
+  }
+
+  function setBest(m) {
+    const cur = saved.bests[stageIdx];
+    if (cur === undefined || m < cur) {
+      saved.bests[stageIdx] = m;
+      saveState();
+      return true;
+    }
+    return false;
+  }
+
+  function checkSolved() {
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        if (grid[y][x].goal && !grid[y][x].box) return false;
+      }
+    return true;
+  }
+
+  function tryMove(dx, dy) {
+    if (solved) return;
+    const nx = playerPos.x + dx, ny = playerPos.y + dy;
+    if (nx < 0 || nx >= W || ny < 0 || ny >= H) return;
+    const target = grid[ny][nx];
+    if (target.wall) return;
+    const snapshot = JSON.stringify({ grid, playerPos, moves });
+    if (target.box) {
+      const bx = nx + dx, by = ny + dy;
+      if (bx < 0 || bx >= W || by < 0 || by >= H) return;
+      const beyond = grid[by][bx];
+      if (beyond.wall || beyond.box) return;
+      target.box = false;
+      beyond.box = true;
+    }
+    playerPos = { x: nx, y: ny };
+    moves++;
+    history.push(snapshot);
+    if (checkSolved()) {
+      solved = true;
+      const isBest = setBest(moves);
+      statusEl.innerHTML = isBest
+        ? `<span class="text-emerald-600">🎉 クリア！ ${moves} 手 (ベスト更新!)</span>`
+        : `<span class="text-amber-600">🎉 クリア！ ${moves} 手</span>`;
+    } else {
+      statusEl.textContent = '';
+    }
+    render();
+  }
+
+  function undo() {
+    if (history.length === 0) return;
+    const snap = JSON.parse(history.pop());
+    grid = snap.grid;
+    playerPos = snap.playerPos;
+    moves = snap.moves;
+    solved = false;
+    statusEl.textContent = '';
+    render();
+  }
+
+  function render() {
+    boardEl.style.gridTemplateColumns = `repeat(${W}, minmax(28px, 48px))`;
+    boardEl.innerHTML = '';
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const c = grid[y][x];
+        const div = document.createElement('div');
+        let cls = 'grid-cell ';
+        let content = '';
+        if (c.wall) { cls += 'cell-wall'; content = '🧱'; }
+        else if (playerPos.x === x && playerPos.y === y) {
+          cls += c.goal ? 'cell-goal' : 'cell-floor';
+          content = '🧑';
+        } else if (c.box) {
+          cls += c.goal ? 'cell-box-on-goal pop' : 'cell-floor';
+          content = c.goal ? '✅' : '📦';
+        } else if (c.goal) {
+          cls += 'cell-goal';
+          content = '🎯';
+        } else {
+          cls += 'cell-floor';
+        }
+        div.className = cls;
+        div.textContent = content;
+        div.setAttribute('role', 'gridcell');
+        div.setAttribute('aria-label', `${x+1},${y+1} ${content || '空'}`);
+        boardEl.appendChild(div);
+      }
+    }
+    movesEl.textContent = moves;
+    const b = getBest();
+    bestEl.textContent = b === undefined ? '--' : b;
+  }
+
+  function updateStageBtns() {
+    stageBtnsEl.innerHTML = '';
+    STAGES.forEach((_, i) => {
+      const btn = document.createElement('button');
+      btn.textContent = i + 1;
+      const active = i === stageIdx;
+      btn.className = (active
+        ? 'bg-orange-600 text-white'
+        : 'bg-orange-100 text-orange-800 hover:bg-orange-200')
+        + ' font-bold rounded-lg px-3 py-1';
+      btn.setAttribute('aria-label', `ステージ ${i+1}`);
+      btn.addEventListener('click', () => loadStage(i));
+      stageBtnsEl.appendChild(btn);
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (k === 'arrowup' || k === 'w') { e.preventDefault(); tryMove(0, -1); }
+    else if (k === 'arrowdown' || k === 's') { e.preventDefault(); tryMove(0, 1); }
+    else if (k === 'arrowleft' || k === 'a') { e.preventDefault(); tryMove(-1, 0); }
+    else if (k === 'arrowright' || k === 'd') { e.preventDefault(); tryMove(1, 0); }
+    else if (k === 'z') { e.preventDefault(); undo(); }
+    else if (k === 'r') { e.preventDefault(); loadStage(stageIdx); }
+  });
+
+  document.querySelectorAll('#dpad button[data-dir]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const d = btn.dataset.dir;
+      if (d === 'up') tryMove(0, -1);
+      else if (d === 'down') tryMove(0, 1);
+      else if (d === 'left') tryMove(-1, 0);
+      else if (d === 'right') tryMove(1, 0);
+    });
+  });
+
+  document.getElementById('undoBtn').addEventListener('click', undo);
+  document.getElementById('resetBtn').addEventListener('click', () => loadStage(stageIdx));
+  document.getElementById('clearBestBtn').addEventListener('click', () => {
+    if (!confirm('全ステージのベスト記録を消去しますか？')) return;
+    saved.bests = {};
+    saveState();
+    render();
+  });
+
+  loadStage(saved.stageIdx >= 0 && saved.stageIdx < STAGES.length ? saved.stageIdx : 0);
+})();
+</script>
+</body>
+</html>
